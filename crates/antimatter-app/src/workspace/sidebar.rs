@@ -489,30 +489,26 @@ pub(super) fn search_filters(s: &State, k: &rune_kit::Kit) -> El {
         )
 }
 
-pub(super) fn channel_row(s: &State, channel: &Channel, locked: bool, k: &rune_kit::Kit) -> El {
+pub(super) fn channel_row(
+    s: &State,
+    channel: &Channel,
+    locked: bool,
+    k: &rune_kit::Kit,
+    order: Option<(usize, &[String], bool)>,
+) -> El {
     let id = channel.id.clone();
     let unread = s.unread.get(&channel.id).copied().unwrap_or_default();
     let selected = s.channel.as_deref() == Some(&channel.id);
     let has_unread = unread.mentions > 0 || unread.messages > 0;
-    let (ink, glyph) = if selected {
-        (k.c.text_base, k.c.icon_base)
-    } else if has_unread {
-        (k.c.text_base, k.c.icon_muted)
-    } else {
-        (k.c.text_muted, k.c.icon_muted)
-    };
-    let title = TextStyle {
-        weight: if has_unread { 600.0 } else { 400.0 },
-        ..k.ty.small
-    };
-    let mut lead = Vec::new();
+    let mut row = SidebarRow::new(channel.display_name.clone())
+        .depth(1)
+        .selected(selected)
+        .title_style(TextStyle {
+            weight: if has_unread { 600.0 } else { 400.0 },
+            ..k.ty.small
+        });
     if !matches!(channel.kind.as_str(), "D" | "G") {
-        lead.push(
-            icon(&icons::HASH, 16.0)
-                .key("icon")
-                .color(glyph)
-                .a11y_hidden(),
-        );
+        row = row.icon(&icons::HASH);
     }
     if channel.kind == "G" && !channel.members.is_empty() {
         let mut stack = rune::row().gap(-8.0).center_y();
@@ -531,7 +527,7 @@ pub(super) fn channel_row(s: &State, channel: &Channel, locked: bool, k: &rune_k
             };
             stack = stack.child(face);
         }
-        lead.push(stack.key("avatar-stack").a11y_hidden());
+        row = row.avatar(stack.key("avatar-stack"));
     }
     if channel.kind == "D"
         && let Some(peer) = dm_peer(s, &channel.name)
@@ -541,85 +537,50 @@ pub(super) fn channel_row(s: &State, channel: &Channel, locked: bool, k: &rune_k
             Some(image) => el().size(22.0, 22.0).radius(11.0).pixels(image.pixels()),
             None => el().size(22.0, 22.0).radius(11.0).fill(k.c.layer_02),
         };
-        lead.push(
-            hbox()
-                .key("avatar")
-                .size(22.0, 22.0)
-                .center()
-                .child(
-                    el().size(22.0, 22.0).child(avatar).child(
-                        el().size(8.0, 8.0)
-                            .radius(4.0)
-                            .fill(dot)
-                            .absolute(14.0, 14.0),
-                    ),
-                )
-                .a11y_hidden(),
+        row = row.avatar(
+            el().size(22.0, 22.0).child(avatar).child(
+                el().size(8.0, 8.0)
+                    .radius(4.0)
+                    .fill(dot)
+                    .absolute(14.0, 14.0),
+            ),
         );
     }
-    let mut row = hbox()
-        .label(&channel.display_name)
-        .w_full()
-        .h(28.0)
-        .pl(8.0 + 16.0)
-        .pr(8.0)
-        .gap(6.0)
-        .center_y()
-        .radius(k.radius.md)
-        .motion(k.motion.control)
-        .hover_group()
-        .hover_motion(rune::Anim::INSTANT, rune::Anim::INSTANT)
-        .focusable(true)
-        .focus_selected(selected);
-    row = k.interactive(row);
-    if selected {
-        row = row.fill(k.c.pressed);
-    }
-    row = row.children(lead).child(
-        text(channel.display_name.clone())
-            .key("label")
-            .font(title)
-            .color(ink)
-            .truncate()
-            .grow(1.0)
-            .shrink()
-            .a11y_hidden(),
-    );
     if unread.mentions > 0 {
-        row = row.child(
-            hbox()
-                .a11y_hidden()
-                .key("badge")
-                .h(16.0)
-                .px(5.0)
-                .center()
-                .radius(8.0)
-                .fill(k.c.layer_03)
-                .child(
-                    text(format!("@{}", unread.mentions))
-                        .font(k.ty.small_medium)
-                        .color(k.c.text_muted),
-                ),
-        );
+        row = row.badge(format!("@{}", unread.mentions));
     } else if unread.messages > 0 {
-        row = row.child(
-            el().key("status")
-                .size(7.0, 7.0)
-                .radius(3.5)
-                .fill(k.c.bg_accent)
-                .a11y_hidden(),
-        );
+        row = row.status(RowStatus::Unread);
     }
     let open = channel.id.clone();
-    let row = row
-        .on_press_tx(move |s: &mut State, _| {
+    row = row
+        .on_select(move |s: &mut State, _| {
             if !locked {
                 s.load(id.clone());
             }
         })
-        .on_double_press_tx(move |s: &mut State, _| s.open_durable(open.clone()))
-        .role("listitem")
-        .key(format!("channel-{}", channel.id));
+        .on_double_click(move |s: &mut State, _| s.open_durable(open.clone()));
+    if let Some((index, ids, dm)) = order {
+        let ids = ids.to_vec();
+        let count = ids.len();
+        row = if dm {
+            row.reorder(
+                &s.dm_reorder,
+                index,
+                count,
+                |s: &mut State| &mut s.dm_reorder,
+                move |s, from, to| s.reorder_channels(&ids, from, to),
+            )
+        } else {
+            row.reorder(
+                &s.channel_reorder,
+                index,
+                count,
+                |s: &mut State| &mut s.channel_reorder,
+                move |s, from, to| s.reorder_channels(&ids, from, to),
+            )
+        };
+    }
+    let row = row.build(k).key(format!("channel-{}", channel.id));
     let menu = channel.id.clone();
     rune::row()
         .w_full()

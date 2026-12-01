@@ -8,7 +8,10 @@ use antimatter_services::{
 };
 use rune::PointerPress;
 use rune::{AppHandle, TextEdit};
-use rune_kit::{PaneState, shell::TabDragState};
+use rune_kit::{
+    PaneState,
+    shell::{Reorder, TabDragState},
+};
 use std::{
     collections::HashMap,
     sync::{
@@ -137,6 +140,8 @@ pub(crate) struct State {
     pub(crate) preview: Option<String>,
     pub(crate) preview_at: usize,
     pub(crate) tab_drag: TabDragState,
+    pub(crate) channel_reorder: Reorder,
+    pub(crate) dm_reorder: Reorder,
     pub(crate) tab_menu: Option<(String, PointerPress)>,
     pub(crate) channel_menu: Option<(String, PointerPress)>,
     pub(crate) image_menu: Option<String>,
@@ -1225,6 +1230,8 @@ impl Default for State {
             preview: None,
             preview_at: 0,
             tab_drag: TabDragState::new(),
+            channel_reorder: Reorder::new().gap(2.0),
+            dm_reorder: Reorder::new().gap(2.0),
             tab_menu: None,
             channel_menu: None,
             image_menu: None,

@@ -407,3 +407,18 @@ fn persistence_errors_remain_retryable_and_auth_commit_blocks_cancel() {
     assert!(!s.recovered_pending);
     assert!(s.blocked());
 }
+
+#[test]
+fn dragging_channels_persists_the_new_order() {
+    let executor = tokio::runtime::Runtime::new().unwrap();
+    let (sender, _intents) = mpsc::channel(8);
+    let (_root, mut rt) = executor.block_on(durable_ui(sender));
+    let store = rt.state.persistence.clone().unwrap();
+    let key = rt.state.durable.clone().unwrap();
+    let shown: Vec<String> = ["a", "b", "c"].map(String::from).into();
+    rt.state.navigation.channel_order = vec!["x".into(), "a".into()];
+    rt.state.reorder_channels(&shown, 0, 2);
+    rt.state.close();
+    let (_, _, navigation) = executor.block_on(store.restore(key)).unwrap();
+    assert_eq!(navigation.channel_order, ["b", "c", "a", "x"]);
+}

@@ -9,7 +9,8 @@ use antimatter_theme::icons;
 use rune::{El, Icon, TextEdit, TextStyle, col, el, icon, row as hbox, text};
 use rune_kit::{
     Button, ButtonVariant, ControlSize, Highlight, IconButton, IconButtonVariant, Markdown,
-    MarkdownStyle, MenuItem, ScrollBar, ScrollBarStyle, Select, SelectAppearance,
+    MarkdownStyle, MenuItem, ScrollBar, ScrollBarStyle, Select, SelectAppearance, SidebarRow,
+    shell::RowStatus,
 };
 
 mod attachments;

@@ -1,6 +1,6 @@
 use crate::state::*;
 use crate::theme::workspace_theme;
-use antimatter_services::accounts::{MAX_ARCHIVED, MAX_FAVORITES, MAX_TABS};
+use antimatter_services::accounts::{MAX_ARCHIVED, MAX_CHANNEL_ORDER, MAX_FAVORITES, MAX_TABS};
 use rune::{El, Icon, el};
 use rune_kit::{
     MenuItem,
@@ -144,6 +144,19 @@ impl State {
             self.navigation.archived.push(id.to_owned());
             self.navigation.favorites.retain(|f| f != id);
         }
+        self.autosave();
+    }
+
+    pub(crate) fn reorder_channels(&mut self, shown: &[String], from: usize, to: usize) {
+        if from >= shown.len() || to >= shown.len() || from == to {
+            return;
+        }
+        let mut ids = shown.to_vec();
+        let id = ids.remove(from);
+        ids.insert(to, id);
+        self.navigation.channel_order.retain(|o| !ids.contains(o));
+        self.navigation.channel_order.splice(0..0, ids);
+        self.navigation.channel_order.truncate(MAX_CHANNEL_ORDER);
         self.autosave();
     }
 

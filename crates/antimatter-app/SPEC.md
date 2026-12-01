@@ -321,8 +321,13 @@ selected community) first, then "Direct messages" (kinds `D` and `G`, shown in e
 its collapsed state; collapsed state is session-only and resets to expanded on launch.
 Channel rows keep the `channel-<id>` keys, sit one indent level in, use the small
 title font, and lead with the Phosphor `#` icon (`icons::HASH`); direct rows have no icon.
-Rows are built in `channel_row` (not rune-kit's `SidebarRow`) so later designs, such as
-reply previews under a channel, can change them. A row with unread messages or mentions
+Rows are built in `channel_row` on rune-kit's `SidebarRow`, whose `reorder` is the only
+public way to drag rows. Rows in the Channels and Direct messages sections drag to a new
+place (Escape cancels). The shown order is persisted as `Navigation.channel_order` (ids,
+unique, at most 4096, `serde(default)`): a drop moves the ids of that section to the front of
+the list in their new order, and sections sort by their position in it, with unlisted
+channels after listed ones in their previous order (DMs by last post). Favorites and
+Archived rows do not drag. A row with unread messages or mentions
 uses semibold, full-strength text; read rows use regular weight and muted text. Rows show the resolved DM name (see the services spec) when available.
 
 Right-clicking a channel or DM row opens a context menu with Favorite/Unfavorite, Archive/Unarchive

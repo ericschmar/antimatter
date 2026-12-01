@@ -263,11 +263,14 @@ pub struct Navigation {
     pub favorites: Vec<String>,
     #[serde(default)]
     pub archived: Vec<String>,
+    #[serde(default)]
+    pub channel_order: Vec<String>,
 }
 
 pub const MAX_TABS: usize = 32;
 pub const MAX_FAVORITES: usize = 64;
 pub const MAX_ARCHIVED: usize = 256;
+pub const MAX_CHANNEL_ORDER: usize = 4096;
 
 impl Navigation {
     fn validate(&self) -> Result<()> {
@@ -307,6 +310,16 @@ impl Navigation {
                 .any(|(i, id)| self.archived[..i].contains(id))
         {
             return Err(Error::Invalid("invalid navigation archived channels"));
+        }
+        if self.channel_order.len() > MAX_CHANNEL_ORDER
+            || self.channel_order.iter().any(|id| id.trim().is_empty())
+            || self
+                .channel_order
+                .iter()
+                .enumerate()
+                .any(|(i, id)| self.channel_order[..i].contains(id))
+        {
+            return Err(Error::Invalid("invalid navigation channel order"));
         }
         Ok(())
     }

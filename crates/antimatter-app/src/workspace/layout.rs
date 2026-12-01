@@ -25,6 +25,18 @@ pub(crate) fn workspace(s: &State) -> El {
         .into_iter()
         .partition(|channel| matches!(channel.kind.as_str(), "D" | "G"));
     direct.sort_by_key(|channel| std::cmp::Reverse(channel.last_post_at));
+    let place = |channel: &&Channel| {
+        s.navigation
+            .channel_order
+            .iter()
+            .position(|id| *id == channel.id)
+            .unwrap_or(usize::MAX)
+    };
+    direct.sort_by_key(place);
+    let mut regular = regular;
+    regular.sort_by_key(place);
+    let regular_ids: Vec<String> = regular.iter().map(|c| c.id.clone()).collect();
+    let direct_ids: Vec<String> = direct.iter().map(|c| c.id.clone()).collect();
     let point = s.channel_menu.clone();
     let channel = point.as_ref().map(|(id, _)| id.clone()).unwrap_or_default();
     let favorite = s.navigation.favorites.contains(&channel);
@@ -79,7 +91,7 @@ pub(crate) fn workspace(s: &State) -> El {
             |s: &mut State, _| s.favorites_collapsed = !s.favorites_collapsed,
             favorites
                 .into_iter()
-                .map(|channel| channel_row(s, channel, locked, &k))
+                .map(|channel| channel_row(s, channel, locked, &k, None))
                 .collect(),
             &k,
         ));
@@ -101,34 +113,31 @@ pub(crate) fn workspace(s: &State) -> El {
             NewKind::Channel,
             &k,
         ))
-        .chain(
-            regular
-                .into_iter()
-                .map(|channel| channel_row(s, channel, locked, &k)),
-        )
+        .chain(regular.into_iter().enumerate().map(|(i, channel)| {
+            channel_row(s, channel, locked, &k, Some((i, &regular_ids, false)))
+        }))
         .collect(),
         &k,
     ));
-    sidebar = sidebar.child(section(
-        "direct-messages",
-        "Direct messages",
-        direct.len(),
-        s.dms_collapsed,
-        |s: &mut State, _| s.dms_collapsed = !s.dms_collapsed,
-        std::iter::once(new_row(
-            "start-dm",
-            "Start direct message…",
-            NewKind::Dm,
+    sidebar =
+        sidebar.child(section(
+            "direct-messages",
+            "Direct messages",
+            direct.len(),
+            s.dms_collapsed,
+            |s: &mut State, _| s.dms_collapsed = !s.dms_collapsed,
+            std::iter::once(new_row(
+                "start-dm",
+                "Start direct message…",
+                NewKind::Dm,
+                &k,
+            ))
+            .chain(direct.into_iter().enumerate().map(|(i, channel)| {
+                channel_row(s, channel, locked, &k, Some((i, &direct_ids, true)))
+            }))
+            .collect(),
             &k,
-        ))
-        .chain(
-            direct
-                .into_iter()
-                .map(|channel| channel_row(s, channel, locked, &k)),
-        )
-        .collect(),
-        &k,
-    ));
+        ));
     if !archived.is_empty() {
         sidebar = sidebar.child(section(
             "archived",
@@ -138,7 +147,7 @@ pub(crate) fn workspace(s: &State) -> El {
             |s: &mut State, _| s.archived_collapsed = !s.archived_collapsed,
             archived
                 .into_iter()
-                .map(|channel| channel_row(s, channel, locked, &k))
+                .map(|channel| channel_row(s, channel, locked, &k, None))
                 .collect(),
             &k,
         ));

@@ -160,6 +160,7 @@ impl State {
             tabs: self.navigation.tabs.clone(),
             favorites: self.navigation.favorites.clone(),
             archived: self.navigation.archived.clone(),
+            channel_order: self.navigation.channel_order.clone(),
         };
         self.checkpoint_pending = Some((action.clone(), original_drafts, navigation.clone()));
         let epoch = self.epoch;

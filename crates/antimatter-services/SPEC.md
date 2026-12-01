@@ -153,7 +153,7 @@ framework or workspace tree is implemented here.
 Expose async `accounts`, `restore`, `save`, `checkpoint`, `sign_out`, `selected`
 and `select`. Restore fails safely for missing credentials. Save preflights existing
 state before replacing a credential, then publishes metadata only after credential
-success. Navigation is a deny-unknown-fields `channel_id: Option<String>` plus ordered durable `tabs` (default empty, unique, nonempty, at most 32) preference
+success. Navigation is a deny-unknown-fields `channel_id: Option<String>` plus ordered durable `tabs` (default empty, unique, nonempty, at most 32) and `channel_order` (default empty, unique, nonempty, at most 4096) preferences
 with nonempty IDs; drafts retain pane/channel identity. Checkpoint validates both
 new and existing records before writing. Drafts/preferences are individually atomic,
 not a multi-file transaction: an I/O failure can commit drafts without navigation
