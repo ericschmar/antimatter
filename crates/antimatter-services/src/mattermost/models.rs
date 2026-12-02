@@ -233,6 +233,12 @@ pub struct ThreadPage {
     pub threads: Vec<Thread>,
 }
 
+// The per-user view of one thread; only `is_following` is read here.
+#[derive(Clone, Debug, Default, Deserialize)]
+pub struct UserThread {
+    pub is_following: Option<bool>,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 pub struct PostPage {
     pub order: Vec<String>,

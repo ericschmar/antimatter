@@ -1190,12 +1190,22 @@ impl Worker {
         let (root_message, team_id) = match &known {
             Some(t) => (t.root_message.clone(), t.team_id.clone()),
             None => {
-                let Some(root) = self.root_post(&post.root_id).await else {
-                    return false;
-                };
                 let team_id = match self.client.channel(&post.channel_id).await {
                     Ok(c) if !c.team_id.is_empty() => c.team_id,
                     _ => self.team_ids.first().cloned().unwrap_or_default(),
+                };
+                // The socket also reports replies in threads this user never joined; a failed
+                // lookup leaves the thread out, as the server list does.
+                if !matches!(
+                    self.client
+                        .thread_follow(&self.user_id, &team_id, &post.root_id)
+                        .await,
+                    Ok(true)
+                ) {
+                    return false;
+                }
+                let Some(root) = self.root_post(&post.root_id).await else {
+                    return false;
                 };
                 (root.message, team_id)
             }

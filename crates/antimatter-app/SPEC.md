@@ -121,7 +121,9 @@ The sidebar lists followed threads with unread replies above the channel section
 channel under a total badge. Each row shows the root's first line, its next non-empty line, and
 the latest reply (author and first line). The conversation worker publishes `Update::Threads`
 after refresh, socket connect and thread/reply socket events; lookups are advisory and a failure
-keeps the last list. Pressing a row opens the channel (honouring the usual load guards), scrolls
+keeps the last list. A reply seen on the socket only becomes a row if the current user follows its
+thread (`GET users/{me}/teams/{team}/threads/{root}`, `is_following`); unfollowed threads and failed
+follow checks are left out. Pressing a row opens the channel (honouring the usual load guards), scrolls
 to the latest reply, paging older history until it is loaded (one page per request, stopping when
 no older history remains), drops the row at once and marks the thread read on the server. Scene:
 `workspace-threads-proof`.
@@ -321,6 +323,7 @@ selected community) first, then "Direct messages" (kinds `D` and `G`, shown in e
 its collapsed state; collapsed state is session-only and resets to expanded on launch.
 Channel rows keep the `channel-<id>` keys, sit one indent level in, use the small
 title font, and lead with the Phosphor `#` icon (`icons::HASH`); direct rows have no icon.
+"Start direct message…" (`new-dialog`, kind `Dm`) opens a searchable list of the selected community's people (`dm-scroll`, rows `dm-<username>`, checkbox per row, the current user excluded). Search matches username or display name. One selected person opens a direct channel; two or more open a group channel, capped at `MAX_DM_OTHERS` (7) others.
 Rows are built in `channel_row` on rune-kit's `SidebarRow`, whose `reorder` is the only
 public way to drag rows. Rows in the Channels and Direct messages sections drag to a new
 place (Escape cancels). The shown order is persisted as `Navigation.channel_order` (ids,

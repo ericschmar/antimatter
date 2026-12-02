@@ -76,6 +76,10 @@ pub(crate) enum Login {
     ),
 }
 
+/// Most other people a direct or group message can include. Mattermost group
+/// messages hold at most eight members, the sender included.
+pub(crate) const MAX_DM_OTHERS: usize = 7;
+
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NewKind {
     Channel,
@@ -135,6 +139,8 @@ pub(crate) struct State {
     pub(crate) new_name: TextEdit,
     pub(crate) new_error: Option<String>,
     pub(crate) new_busy: bool,
+    pub(crate) new_search: TextEdit,
+    pub(crate) new_selected: Vec<String>,
     pub(crate) teams: Vec<Team>,
     pub(crate) selected_team: Option<String>,
     pub(crate) preview: Option<String>,
@@ -479,6 +485,8 @@ impl State {
         self.new_menu = false;
         self.new_dialog = Some(kind);
         self.new_name = TextEdit::default();
+        self.new_search = TextEdit::default();
+        self.new_selected.clear();
         self.new_error = None;
         self.new_busy = false;
     }
@@ -488,11 +496,52 @@ impl State {
         self.new_busy = false;
     }
 
+    /// Adds or removes a teammate from the direct-message selection. A conversation
+    /// holds at most `MAX_DM_OTHERS` people besides the current user (Mattermost caps
+    /// group messages at eight members including the sender).
+    pub(crate) fn toggle_new_user(&mut self, username: &str) {
+        if let Some(at) = self.new_selected.iter().position(|u| u == username) {
+            self.new_selected.remove(at);
+        } else if self.new_selected.len() >= MAX_DM_OTHERS {
+            self.new_error = Some(format!("You can add up to {MAX_DM_OTHERS} people."));
+            return;
+        } else {
+            self.new_selected.push(username.to_owned());
+        }
+        self.new_error = None;
+    }
+
+    /// Teammates matching the direct-message search, as `(username, display name)`,
+    /// sorted by display name. The current user is never offered.
+    pub(crate) fn new_dm_matches(&self) -> Vec<(String, String)> {
+        let query = self
+            .new_search
+            .text
+            .trim()
+            .trim_start_matches('@')
+            .to_lowercase();
+        let me = self.my_username();
+        let mut found: Vec<(String, String)> = self
+            .team_users
+            .iter()
+            .filter(|(user, _)| Some(user.as_str()) != me)
+            .filter(|(user, name)| {
+                query.is_empty()
+                    || user.to_lowercase().contains(&query)
+                    || name.to_lowercase().contains(&query)
+            })
+            .cloned()
+            .collect();
+        found.sort_by_key(|(_, name)| name.to_lowercase());
+        found
+    }
+
     pub(crate) fn submit_new(&mut self) {
         let Some(kind) = self.new_dialog else {
             return;
         };
         let input = self.new_name.text.trim().trim_start_matches('@').to_owned();
+        let usernames = self.new_selected.clone();
         let me = self.authenticated.as_ref().map(|k| k.user_id().to_owned());
         let (Some(client), Some(runtime), Some(handle), Some(me)) = (
             self.client.clone(),
@@ -502,7 +551,11 @@ impl State {
         ) else {
             return;
         };
-        if self.new_busy || input.is_empty() {
+        let empty = match kind {
+            NewKind::Channel => input.is_empty(),
+            NewKind::Dm => usernames.is_empty(),
+        };
+        if self.new_busy || empty {
             return;
         }
         let team = self.current_team_id().unwrap_or_default();
@@ -533,14 +586,20 @@ impl State {
                     }
                     NewKind::Dm => {
                         let users = client
-                            .users_by_usernames(std::slice::from_ref(&input))
+                            .users_by_usernames(&usernames)
                             .await
-                            .map_err(|_| "Could not look up that user.")?;
-                        let user = users.first().ok_or("No user with that username.")?;
-                        client
-                            .direct_channel(&[me, user.id.clone()])
-                            .await
-                            .map_err(|_| "Could not start the conversation.")?
+                            .map_err(|_| "Could not look up those people.")?;
+                        if users.len() != usernames.len() {
+                            return Err("Some of those people could not be found.");
+                        }
+                        let mut ids = vec![me];
+                        ids.extend(users.into_iter().map(|user| user.id));
+                        let created = if ids.len() == 2 {
+                            client.direct_channel(&ids).await
+                        } else {
+                            client.group_channel(&ids).await
+                        };
+                        created.map_err(|_| "Could not start the conversation.")?
                     }
                 };
                 created
@@ -1225,6 +1284,8 @@ impl Default for State {
             new_name: TextEdit::default(),
             new_error: None,
             new_busy: false,
+            new_search: TextEdit::default(),
+            new_selected: Vec::new(),
             teams: Vec::new(),
             selected_team: None,
             preview: None,
@@ -1338,6 +1399,40 @@ mod mention_tests {
         assert_eq!(mention_at("a@b", 3), None);
         assert_eq!(mention_at("hi @al x", 8), None);
         assert_eq!(mention_at("hi", 2), None);
+    }
+
+    #[test]
+    fn filters_direct_message_candidates_by_name_or_username() {
+        let mut s = super::State::default();
+        s.team_users = vec![
+            ("bob".into(), "Bob".into()),
+            ("ada".into(), "Ada Lovelace".into()),
+            ("cy".into(), "Cy".into()),
+        ];
+        let names = |s: &super::State| -> Vec<String> {
+            s.new_dm_matches().into_iter().map(|(u, _)| u).collect()
+        };
+        assert_eq!(names(&s), vec!["ada", "bob", "cy"]);
+        s.new_search.insert("LOV");
+        assert_eq!(names(&s), vec!["ada"]);
+        s.new_search.clear();
+        s.new_search.insert("@cy");
+        assert_eq!(names(&s), vec!["cy"]);
+    }
+
+    #[test]
+    fn caps_direct_message_selection() {
+        let mut s = super::State::default();
+        for i in 0..super::MAX_DM_OTHERS {
+            s.toggle_new_user(&format!("user{i}"));
+        }
+        assert_eq!(s.new_selected.len(), super::MAX_DM_OTHERS);
+        s.toggle_new_user("one-too-many");
+        assert_eq!(s.new_selected.len(), super::MAX_DM_OTHERS);
+        assert!(s.new_error.is_some());
+        s.toggle_new_user("user0");
+        assert_eq!(s.new_selected.len(), super::MAX_DM_OTHERS - 1);
+        assert!(s.new_error.is_none());
     }
 
     #[test]

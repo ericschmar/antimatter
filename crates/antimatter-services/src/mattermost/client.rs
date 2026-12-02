@@ -347,6 +347,17 @@ impl Client {
         self.get(&format!("{path}?unread=true&pageSize=25")).await
     }
 
+    pub async fn thread_follow(
+        &self,
+        user_id: &str,
+        team_id: &str,
+        thread_id: &str,
+    ) -> Result<bool, Error> {
+        let path = segments(&["users", user_id, "teams", team_id, "threads", thread_id])?;
+        let thread: UserThread = self.get(&path).await?;
+        Ok(thread.is_following.unwrap_or(false))
+    }
+
     pub async fn read_thread(
         &self,
         user_id: &str,

@@ -1251,3 +1251,43 @@ async fn reply_intent_posts_with_its_own_root_and_leaves_the_pending_root_alone(
     assert_eq!(worker.root, "stale");
     server.finish().await;
 }
+
+#[tokio::test]
+async fn reply_tracks_a_thread_only_when_the_user_follows_it() {
+    let mut root = post("root", "");
+    root.root_id = String::new();
+    root.message = "root message".into();
+    let mut reply = post("reply", "");
+    reply.root_id = "root".into();
+    reply.user_id = "them".into();
+    let thread_body = |following: bool| json!({"id": "root", "is_following": following});
+    let root_body = json!({"order": ["root"], "posts": {"root": root}, "prev_post_id": ""});
+    let channel_body = json!({"id": "other", "team_id": "t", "name": "other", "type": "O", "display_name": "x"});
+    let (mut worker, _updates, server) = routed(vec![
+        ("/posts/root/thread", Some((200, root_body))),
+        ("/channels/other", Some((200, channel_body))),
+        ("/users/u/teams/t/threads/root", Some((200, thread_body(false)))),
+    ])
+    .await;
+    reply.channel_id = "other".into();
+    assert!(!worker.track_reply(&reply, false).await);
+    assert!(worker.live_threads.is_empty());
+    server.finish().await;
+
+    let mut root = post("root", "");
+    root.root_id = String::new();
+    root.message = "root message".into();
+    let root_body = json!({"order": ["root"], "posts": {"root": root}, "prev_post_id": ""});
+    let channel_body = json!({"id": "other", "team_id": "t", "name": "other", "type": "O", "display_name": "x"});
+    let (mut worker, _updates, server) = routed(vec![
+        ("/posts/root/thread", Some((200, root_body))),
+        ("/channels/other", Some((200, channel_body))),
+        ("/users/u/teams/t/threads/root", Some((200, thread_body(true)))),
+    ])
+    .await;
+    assert!(worker.track_reply(&reply, true).await);
+    let live = worker.live_threads.get("root").expect("followed thread is live");
+    assert_eq!((live.unread_replies, live.unread_mentions), (1, 1));
+    assert_eq!(live.root_message, "root message");
+    server.finish().await;
+}

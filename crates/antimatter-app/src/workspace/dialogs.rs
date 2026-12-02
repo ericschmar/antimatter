@@ -173,23 +173,122 @@ pub(super) fn mention_popover(s: &State, k: &rune_kit::Kit, layer: &mut Vec<El>)
     ));
 }
 
-pub(super) fn new_dialog(s: &State, layer: &mut Vec<El>, k: &rune_kit::Kit) {
-    if let Some(kind) = s.new_dialog {
-        let (title, hint, action) = match kind {
-            NewKind::Channel => ("Create channel", "Channel name", "Create"),
-            NewKind::Dm => ("Start direct message", "Username", "Start"),
+/// Direct-message picker: a search field over a scrollable list of teammates, where each
+/// row toggles a checkbox. One selected person opens a direct message; more open a group.
+fn dm_picker(s: &State, k: &rune_kit::Kit) -> El {
+    let c = &k.c;
+    let people = s.new_dm_matches();
+    let mut rows = col().key("dm-list").w_full().gap(2.0);
+    if people.is_empty() {
+        let status = if s.team_users.is_empty() {
+            "Loading people…"
+        } else {
+            "No matching people"
         };
-        let mut body = col().w_full().gap(8.0).px(16.0).pb(16.0).child(
-            rune_kit::TextInput::new(&s.new_name)
-                .label(hint)
-                .placeholder(hint)
+        rows = rows.child(text(status).font(k.ty.small).color(c.text_muted));
+    }
+    for (username, name) in people {
+        let selected = s.new_selected.contains(&username);
+        let target = username.clone();
+        let check = rune_kit::Checkbox::new(selected)
+            .hide_label()
+            .build(k)
+            .a11y_hidden();
+        rows = rows.child(
+            hbox()
+                .key(format!("dm-{username}"))
+                .role("checkbox")
+                .label(format!("{name} @{username}"))
+                .w_full()
+                .h(32.0)
+                .px(8.0)
+                .gap(8.0)
+                .center_y()
+                .radius(k.radius.md)
+                .hover(c.hover)
+                .focusable(true)
+                .cursor(rune::Cursor::Pointer)
+                .on_press(move |s: &mut State| s.toggle_new_user(&target))
+                .child(check)
+                .child(
+                    text(name)
+                        .font(k.ty.small_medium)
+                        .color(c.text_base)
+                        .truncate()
+                        .grow(1.0)
+                        .a11y_hidden(),
+                )
+                .child(
+                    text(format!("@{username}"))
+                        .font(k.ty.small)
+                        .color(c.text_muted)
+                        .truncate()
+                        .a11y_hidden(),
+                ),
+        );
+    }
+    let count = match s.new_selected.len() {
+        0 => "Select one or more people".to_owned(),
+        1 => "1 selected".to_owned(),
+        n => format!("{n} selected"),
+    };
+    col()
+        .w_full()
+        .gap(8.0)
+        .child(
+            rune_kit::TextInput::new(&s.new_search)
+                .label("Search people")
+                .placeholder("Search people")
                 .width(None)
                 .height(32.0)
-                .on_edit(|s: &mut State| &mut s.new_name)
+                .on_edit(|s: &mut State| &mut s.new_search)
                 .on_submit(|s: &mut State, _| s.submit_new())
                 .build(k)
-                .key("new-name"),
-        );
+                .key("new-search"),
+        )
+        .child(
+            col()
+                .key("dm-scroll")
+                .w_full()
+                .h(240.0)
+                .scroll(rune::ScrollSpec {
+                    stick_bottom: false,
+                })
+                .scroll_bar_styled(ScrollBarStyle::scroll_view(k))
+                .child(rows),
+        )
+        .child(text(count).font(k.ty.small).color(c.text_muted))
+}
+
+pub(super) fn new_dialog(s: &State, layer: &mut Vec<El>, k: &rune_kit::Kit) {
+    if let Some(kind) = s.new_dialog {
+        let (title, action) = match kind {
+            NewKind::Channel => ("Create channel", "Create"),
+            NewKind::Dm => ("Start direct message", "Start"),
+        };
+        let mut body = match kind {
+            NewKind::Channel => col().w_full().gap(8.0).px(16.0).pb(16.0).child(
+                rune_kit::TextInput::new(&s.new_name)
+                    .label("Channel name")
+                    .placeholder("Channel name")
+                    .width(None)
+                    .height(32.0)
+                    .on_edit(|s: &mut State| &mut s.new_name)
+                    .on_submit(|s: &mut State, _| s.submit_new())
+                    .build(k)
+                    .key("new-name"),
+            ),
+            NewKind::Dm => col()
+                .w_full()
+                .gap(8.0)
+                .px(16.0)
+                .pb(16.0)
+                .child(dm_picker(s, k)),
+        };
+        let empty = match kind {
+            NewKind::Channel => s.new_name.text.trim().is_empty(),
+            NewKind::Dm => s.new_selected.is_empty(),
+        };
         if let Some(error) = &s.new_error {
             body = body.child(text(error.clone()).font(k.ty.small).color(k.c.danger.fg));
         }
@@ -197,7 +296,7 @@ pub(super) fn new_dialog(s: &State, layer: &mut Vec<El>, k: &rune_kit::Kit) {
             rune_kit::ButtonVariant::Submit,
             "new-submit",
             action,
-            s.new_busy || s.new_name.text.trim().is_empty(),
+            s.new_busy || empty,
             |s| s.submit_new(),
         )));
         rune_kit::Dialog::new("new-dialog", title)
