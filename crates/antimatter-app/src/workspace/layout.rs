@@ -35,6 +35,9 @@ pub(crate) fn workspace(s: &State) -> El {
     direct.sort_by_key(place);
     let mut regular = regular;
     regular.sort_by_key(place);
+    let mut favorites = favorites;
+    favorites.sort_by_key(place);
+    let favorite_ids: Vec<String> = favorites.iter().map(|c| c.id.clone()).collect();
     let regular_ids: Vec<String> = regular.iter().map(|c| c.id.clone()).collect();
     let direct_ids: Vec<String> = direct.iter().map(|c| c.id.clone()).collect();
     let point = s.channel_menu.clone();
@@ -91,7 +94,10 @@ pub(crate) fn workspace(s: &State) -> El {
             |s: &mut State, _| s.favorites_collapsed = !s.favorites_collapsed,
             favorites
                 .into_iter()
-                .map(|channel| channel_row(s, channel, locked, &k, None))
+                .enumerate()
+                .map(|(i, channel)| {
+                    channel_row(s, channel, locked, &k, Some((i, &favorite_ids, false)))
+                })
                 .collect(),
             &k,
         ));

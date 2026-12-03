@@ -325,12 +325,11 @@ Channel rows keep the `channel-<id>` keys, sit one indent level in, use the smal
 title font, and lead with the Phosphor `#` icon (`icons::HASH`); direct rows have no icon.
 "Start direct message…" (`new-dialog`, kind `Dm`) opens a searchable list of the selected community's people (`dm-scroll`, rows `dm-<username>`, checkbox per row, the current user excluded). Search matches username or display name. One selected person opens a direct channel; two or more open a group channel, capped at `MAX_DM_OTHERS` (7) others.
 Rows are built in `channel_row` on rune-kit's `SidebarRow`, whose `reorder` is the only
-public way to drag rows. Rows in the Channels and Direct messages sections drag to a new
+public way to drag rows. Rows in the Favorites, Channels and Direct messages sections drag to a new
 place (Escape cancels). The shown order is persisted as `Navigation.channel_order` (ids,
 unique, at most 4096, `serde(default)`): a drop moves the ids of that section to the front of
 the list in their new order, and sections sort by their position in it, with unlisted
-channels after listed ones in their previous order (DMs by last post). Favorites and
-Archived rows do not drag. A row with unread messages or mentions
+channels after listed ones in their previous order (DMs by last post). Archived rows do not drag. A row with unread messages or mentions
 uses semibold, full-strength text; read rows use regular weight and muted text. Rows show the resolved DM name (see the services spec) when available.
 
 Right-clicking a channel or DM row opens a context menu with Favorite/Unfavorite, Archive/Unarchive
