@@ -1,4 +1,4 @@
-use super::sidebar::section;
+use super::sidebar::{Section, section};
 use super::*;
 
 pub(crate) fn workspace(s: &State) -> El {
@@ -96,7 +96,7 @@ pub(crate) fn workspace(s: &State) -> El {
                 .into_iter()
                 .enumerate()
                 .map(|(i, channel)| {
-                    channel_row(s, channel, locked, &k, Some((i, &favorite_ids, false)))
+                    channel_row(s, channel, locked, &k, Some((i, &favorite_ids, Section::Favorites)))
                 })
                 .collect(),
             &k,
@@ -120,7 +120,7 @@ pub(crate) fn workspace(s: &State) -> El {
             &k,
         ))
         .chain(regular.into_iter().enumerate().map(|(i, channel)| {
-            channel_row(s, channel, locked, &k, Some((i, &regular_ids, false)))
+            channel_row(s, channel, locked, &k, Some((i, &regular_ids, Section::Channels)))
         }))
         .collect(),
         &k,
@@ -139,7 +139,7 @@ pub(crate) fn workspace(s: &State) -> El {
                 &k,
             ))
             .chain(direct.into_iter().enumerate().map(|(i, channel)| {
-                channel_row(s, channel, locked, &k, Some((i, &direct_ids, true)))
+                channel_row(s, channel, locked, &k, Some((i, &direct_ids, Section::Direct)))
             }))
             .collect(),
             &k,

@@ -489,12 +489,20 @@ pub(super) fn search_filters(s: &State, k: &rune_kit::Kit) -> El {
         )
 }
 
+/// Which sidebar list a channel row belongs to, and so which drag state it uses.
+#[derive(Clone, Copy)]
+pub(super) enum Section {
+    Favorites,
+    Channels,
+    Direct,
+}
+
 pub(super) fn channel_row(
     s: &State,
     channel: &Channel,
     locked: bool,
     k: &rune_kit::Kit,
-    order: Option<(usize, &[String], bool)>,
+    order: Option<(usize, &[String], Section)>,
 ) -> El {
     let id = channel.id.clone();
     let unread = s.unread.get(&channel.id).copied().unwrap_or_default();
@@ -559,25 +567,32 @@ pub(super) fn channel_row(
             }
         })
         .on_double_click(move |s: &mut State, _| s.open_durable(open.clone()));
-    if let Some((index, ids, dm)) = order {
+    if let Some((index, ids, section)) = order {
         let ids = ids.to_vec();
         let count = ids.len();
-        row = if dm {
-            row.reorder(
-                &s.dm_reorder,
+        let drop = move |s: &mut State, from, to| s.reorder_channels(&ids, from, to);
+        row = match section {
+            Section::Favorites => row.reorder(
+                &s.favorite_reorder,
                 index,
                 count,
-                |s: &mut State| &mut s.dm_reorder,
-                move |s, from, to| s.reorder_channels(&ids, from, to),
-            )
-        } else {
-            row.reorder(
+                |s: &mut State| &mut s.favorite_reorder,
+                drop,
+            ),
+            Section::Channels => row.reorder(
                 &s.channel_reorder,
                 index,
                 count,
                 |s: &mut State| &mut s.channel_reorder,
-                move |s, from, to| s.reorder_channels(&ids, from, to),
-            )
+                drop,
+            ),
+            Section::Direct => row.reorder(
+                &s.dm_reorder,
+                index,
+                count,
+                |s: &mut State| &mut s.dm_reorder,
+                drop,
+            ),
         };
     }
     let row = row.build(k).key(format!("channel-{}", channel.id));
