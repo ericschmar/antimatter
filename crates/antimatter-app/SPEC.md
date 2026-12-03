@@ -323,7 +323,7 @@ selected community) first, then "Direct messages" (kinds `D` and `G`, shown in e
 its collapsed state; collapsed state is session-only and resets to expanded on launch.
 Channel rows keep the `channel-<id>` keys, sit one indent level in, use the small
 title font, and lead with the Phosphor `#` icon (`icons::HASH`); direct rows have no icon.
-"Start direct message…" (`new-dialog`, kind `Dm`) opens a searchable list of the selected community's people (`dm-scroll`, rows `dm-<username>`, checkbox per row, the current user excluded). Search matches username or display name. One selected person opens a direct channel; two or more open a group channel, capped at `MAX_DM_OTHERS` (7) others.
+"Start direct message…" (`new-dialog`, kind `Dm`) opens a searchable list of the selected community's people (`dm-scroll`, rows `dm-<username>`, checkbox per row, the current user excluded). The list is a fixed 240 pt viewport that scrolls inside the dialog, so long lists never extend past the dialog. Search matches username or display name. One selected person opens a direct channel; two or more open a group channel, capped at `MAX_DM_OTHERS` (7) others.
 Rows are built in `channel_row` on rune-kit's `SidebarRow`, whose `reorder` is the only
 public way to drag rows. Rows in the Favorites, Channels and Direct messages sections drag to a new
 place (Escape cancels). The shown order is persisted as `Navigation.channel_order` (ids,

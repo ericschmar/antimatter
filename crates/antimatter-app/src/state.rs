@@ -1405,12 +1405,14 @@ mod mention_tests {
 
     #[test]
     fn filters_direct_message_candidates_by_name_or_username() {
-        let mut s = super::State::default();
-        s.team_users = vec![
-            ("bob".into(), "Bob".into()),
-            ("ada".into(), "Ada Lovelace".into()),
-            ("cy".into(), "Cy".into()),
-        ];
+        let mut s = super::State {
+            team_users: vec![
+                ("bob".into(), "Bob".into()),
+                ("ada".into(), "Ada Lovelace".into()),
+                ("cy".into(), "Cy".into()),
+            ],
+            ..Default::default()
+        };
         let names = |s: &super::State| -> Vec<String> {
             s.new_dm_matches().into_iter().map(|(u, _)| u).collect()
         };
@@ -1439,11 +1441,13 @@ mod mention_tests {
 
     #[test]
     fn filters_team_users_as_you_type() {
-        let mut s = super::State::default();
-        s.team_users = vec![
-            ("ada".into(), "Ada Lovelace".into()),
-            ("bob".into(), "Bob".into()),
-        ];
+        let mut s = super::State {
+            team_users: vec![
+                ("ada".into(), "Ada Lovelace".into()),
+                ("bob".into(), "Bob".into()),
+            ],
+            ..Default::default()
+        };
         s.draft.insert("hi @");
         assert_eq!(s.mention_matches().unwrap().1.len(), 2);
         s.draft.insert("lov");

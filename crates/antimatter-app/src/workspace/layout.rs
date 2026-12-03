@@ -96,7 +96,13 @@ pub(crate) fn workspace(s: &State) -> El {
                 .into_iter()
                 .enumerate()
                 .map(|(i, channel)| {
-                    channel_row(s, channel, locked, &k, Some((i, &favorite_ids, Section::Favorites)))
+                    channel_row(
+                        s,
+                        channel,
+                        locked,
+                        &k,
+                        Some((i, &favorite_ids, Section::Favorites)),
+                    )
                 })
                 .collect(),
             &k,
@@ -120,30 +126,41 @@ pub(crate) fn workspace(s: &State) -> El {
             &k,
         ))
         .chain(regular.into_iter().enumerate().map(|(i, channel)| {
-            channel_row(s, channel, locked, &k, Some((i, &regular_ids, Section::Channels)))
+            channel_row(
+                s,
+                channel,
+                locked,
+                &k,
+                Some((i, &regular_ids, Section::Channels)),
+            )
         }))
         .collect(),
         &k,
     ));
-    sidebar =
-        sidebar.child(section(
-            "direct-messages",
-            "Direct messages",
-            direct.len(),
-            s.dms_collapsed,
-            |s: &mut State, _| s.dms_collapsed = !s.dms_collapsed,
-            std::iter::once(new_row(
-                "start-dm",
-                "Start direct message…",
-                NewKind::Dm,
-                &k,
-            ))
-            .chain(direct.into_iter().enumerate().map(|(i, channel)| {
-                channel_row(s, channel, locked, &k, Some((i, &direct_ids, Section::Direct)))
-            }))
-            .collect(),
+    sidebar = sidebar.child(section(
+        "direct-messages",
+        "Direct messages",
+        direct.len(),
+        s.dms_collapsed,
+        |s: &mut State, _| s.dms_collapsed = !s.dms_collapsed,
+        std::iter::once(new_row(
+            "start-dm",
+            "Start direct message…",
+            NewKind::Dm,
             &k,
-        ));
+        ))
+        .chain(direct.into_iter().enumerate().map(|(i, channel)| {
+            channel_row(
+                s,
+                channel,
+                locked,
+                &k,
+                Some((i, &direct_ids, Section::Direct)),
+            )
+        }))
+        .collect(),
+        &k,
+    ));
     if !archived.is_empty() {
         sidebar = sidebar.child(section(
             "archived",

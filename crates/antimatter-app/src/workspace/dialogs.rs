@@ -247,15 +247,12 @@ fn dm_picker(s: &State, k: &rune_kit::Kit) -> El {
                 .key("new-search"),
         )
         .child(
-            col()
-                .key("dm-scroll")
-                .w_full()
+            rows.key("dm-scroll")
                 .h(240.0)
                 .scroll(rune::ScrollSpec {
                     stick_bottom: false,
                 })
-                .scroll_bar_styled(ScrollBarStyle::scroll_view(k))
-                .child(rows),
+                .scroll_bar_styled(ScrollBarStyle::scroll_view(k)),
         )
         .child(text(count).font(k.ty.small).color(c.text_muted))
 }

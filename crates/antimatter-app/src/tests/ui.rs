@@ -1405,3 +1405,29 @@ fn the_caret_is_hidden_while_the_window_is_unfocused() {
     s.window_focused = false;
     assert_eq!(s.caret(ink), rune::Color::TRANSPARENT);
 }
+
+#[test]
+fn direct_message_list_stays_inside_its_dialog() {
+    let (sender, _intents) = mpsc::channel(8);
+    let mut rt = ui(sender);
+    rt.state.team_users = (0..30)
+        .map(|i| (format!("user{i}"), format!("User {i}")))
+        .collect();
+    rt.state.new_dialog = Some(NewKind::Dm);
+    rt.invalidate();
+    rt.frame(0.0);
+    for _ in 0..60 {
+        rt.frame(1.0 / 60.0);
+    }
+    let rect = |key: &str| {
+        rt.elements()
+            .into_iter()
+            .find(|e| e.key.as_deref() == Some(key))
+            .map(|e| e.rect)
+            .unwrap()
+    };
+    let scroll = rect("dm-scroll");
+    let dialog = rect("new-dialog-dialog");
+    assert_eq!(scroll[3], 240.0);
+    assert!(scroll[1] + scroll[3] <= dialog[1] + dialog[3]);
+}
