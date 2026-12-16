@@ -3,7 +3,7 @@ use crate::{
     websocket::{Event, State, Typing, WireEvent},
 };
 use futures_util::{StreamExt, stream};
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use tokio::sync::mpsc;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -155,36 +155,43 @@ pub async fn run(
         uploads: Vec::new(),
         root: String::new(),
     };
-    // ponytail: intents serialize behind HTTP; the session owner cancels this whole worker
-    // and blocks channel switches while unready/pending; use pane generations for supersession.
+    // ponytail: only a Load's history fetch is superseded by a newer Load, and only before any
+    // state changes. Other intents stay queued in order and still serialize behind HTTP.
+    let mut backlog: VecDeque<Intent> = VecDeque::new();
     loop {
-        let result = tokio::select! {
-            intent = intents.recv() => match intent {
-                Some(intent) => worker.intent(intent).await,
-                None => break,
-            },
-            event = socket.recv(), if !socket.is_closed() || !socket.is_empty() => match event {
-                Some(Event::Refresh) => {
-                    let result = worker.refresh().await;
-                    worker.all_threads().await;
-                    result
-                }
-                Some(Event::State(state)) => {
-                    if !matches!(state, State::Connected | State::Error(crate::websocket::Failure::MalformedFrame)) {
-                        worker.emit(Update::Ready(false)).await;
-                    }
-                    worker.emit(Update::Connection(state)).await;
-                    if state == State::Connected {
+        let result = if let Some(intent) = backlog.pop_front() {
+            worker
+                .intent_or_supersede(intent, &mut intents, &mut backlog)
+                .await
+        } else {
+            tokio::select! {
+                intent = intents.recv() => match intent {
+                    Some(intent) => worker.intent_or_supersede(intent, &mut intents, &mut backlog).await,
+                    None => break,
+                },
+                event = socket.recv(), if !socket.is_closed() || !socket.is_empty() => match event {
+                    Some(Event::Refresh) => {
                         let result = worker.refresh().await;
                         worker.all_threads().await;
                         result
-                    } else {
-                        Ok(())
                     }
-                }
-                Some(Event::Wire(event)) => worker.wire(event).await,
-                None => Ok(()),
-            },
+                    Some(Event::State(state)) => {
+                        if !matches!(state, State::Connected | State::Error(crate::websocket::Failure::MalformedFrame)) {
+                            worker.emit(Update::Ready(false)).await;
+                        }
+                        worker.emit(Update::Connection(state)).await;
+                        if state == State::Connected {
+                            let result = worker.refresh().await;
+                            worker.all_threads().await;
+                            result
+                        } else {
+                            Ok(())
+                        }
+                    }
+                    Some(Event::Wire(event)) => worker.wire(event).await,
+                    None => Ok(()),
+                },
+            }
         };
         if let Err(failure) = result {
             worker.emit(Update::Failed(failure)).await;
@@ -272,6 +279,34 @@ fn page_posts(page: &PostPage, channel: &str) -> Result<Vec<Post>, Failure> {
 impl Worker {
     async fn emit(&self, update: Update) {
         let _ = self.updates.send(update).await;
+    }
+
+    async fn intent_or_supersede(
+        &mut self,
+        intent: Intent,
+        intents: &mut mpsc::Receiver<Intent>,
+        backlog: &mut VecDeque<Intent>,
+    ) -> Result<(), Failure> {
+        let Intent::Load(channel) = intent else {
+            return self.intent(intent).await;
+        };
+        if channel.trim().is_empty() {
+            return Err(Failure::InvalidInput);
+        }
+        let fetched = loop {
+            tokio::select! {
+                page = self.fetch_history(&channel) => break page,
+                newer = intents.recv() => match newer {
+                    Some(newer @ Intent::Load(_)) => {
+                        backlog.push_front(newer);
+                        return Ok(());
+                    }
+                    Some(other) => backlog.push_back(other),
+                    None => break Err(Failure::Load),
+                },
+            }
+        };
+        self.intent_loaded(channel, fetched).await
     }
 
     async fn intent(&mut self, intent: Intent) -> Result<(), Failure> {
@@ -540,20 +575,22 @@ impl Worker {
         }
     }
 
-    async fn history(&mut self, channel: String) -> Result<(), Failure> {
+    async fn fetch_history(&self, channel: &str) -> Result<PostPage, Failure> {
         let detail = self
             .client
-            .channel(&channel)
+            .channel(channel)
             .await
             .map_err(|_| Failure::Load)?;
         if detail.id != channel {
             return Err(Failure::Load);
         }
-        let page = self
-            .client
-            .posts(&channel, None)
+        self.client
+            .posts(channel, None)
             .await
-            .map_err(|_| Failure::Load)?;
+            .map_err(|_| Failure::Load)
+    }
+
+    async fn history(&mut self, channel: String, page: PostPage) -> Result<(), Failure> {
         let posts = page_posts(&page, &channel).map_err(|_| Failure::Load)?;
         let latest_has_older = page
             .prev_post_id
@@ -617,10 +654,39 @@ impl Worker {
         Ok(())
     }
 
+    async fn intent_loaded(
+        &mut self,
+        channel: String,
+        page: Result<PostPage, Failure>,
+    ) -> Result<(), Failure> {
+        let before = self.live_threads.len();
+        self.live_threads.retain(|_, t| t.channel_id != channel);
+        let dropped = self.live_threads.len() != before;
+        self.previous = self.channel.replace(channel.clone());
+        self.posts.clear();
+        self.has_older = false;
+        self.older.clear();
+        if dropped {
+            self.all_threads().await;
+        }
+        self.refresh_with(Some((channel, page))).await
+    }
+
     async fn refresh(&mut self) -> Result<(), Failure> {
+        let history = match self.channel.clone() {
+            Some(channel) => Some((channel.clone(), self.fetch_history(&channel).await)),
+            None => None,
+        };
+        self.refresh_with(history).await
+    }
+
+    async fn refresh_with(
+        &mut self,
+        history: Option<(String, Result<PostPage, Failure>)>,
+    ) -> Result<(), Failure> {
         self.emit(Update::Ready(false)).await;
-        if let Some(channel) = self.channel.clone() {
-            self.history(channel).await?;
+        if let Some((channel, page)) = history {
+            self.history(channel, page?).await?;
         }
         let teams = self.client.teams().await.map_err(|_| Failure::Load)?;
         if self.site_name.is_empty() {

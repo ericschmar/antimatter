@@ -21,12 +21,7 @@ impl State {
         self.last_active = None;
         self.typing.clear();
         self.typing_draft.clear();
-        if !self.ready
-            || self.busy
-            || self.submitted
-            || self.pending.is_some()
-            || self.recovered_pending
-        {
+        if self.busy || self.submitted || self.pending.is_some() || self.recovered_pending {
             return;
         }
         if self.synthetic {

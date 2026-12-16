@@ -36,8 +36,7 @@ impl State {
     }
 
     pub(crate) fn can_switch(&self) -> bool {
-        self.ready
-            && !self.busy
+        !self.busy
             && !self.submitted
             && self.pending.is_none()
             && !self.recovered_pending
