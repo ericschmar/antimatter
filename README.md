@@ -83,6 +83,26 @@ python3 scripts/rune-native.py --check  # verify an existing bundle
 
 The bundle is unsigned and unregistered. It is checked for metadata and binary only; it is not launched or signed.
 
+### Linux desktop entry
+
+Install the desktop entry and the hicolor icon set into the user's XDG data directory
+(default `~/.local/share`), so the window gets its icon (`app_id` / `StartupWMClass`
+`antimatter`) and the app shows up in the desktop's launcher:
+
+```sh
+python3 scripts/install-linux-desktop.py --exec target/release/antimatter
+# or: task linux:install-desktop -- --exec target/release/antimatter
+```
+
+The icons in `crates/antimatter-app/assets/linux/icons/hicolor` come from the macOS icon:
+`scripts/gen-linux-icons.py` (needs Pillow) drops its opaque background and watermark and
+decontaminates the rim.
+
+On non-macOS builds, saved credentials are stored in plain text in
+`$XDG_CONFIG_HOME/antimatter/credentials.json` (default `~/.config/antimatter`), mode 0600
+inside a 0700 directory: another user cannot read them, but any process running as the same
+user can. A Secret Service (D-Bus) backend would close that gap.
+
 ## Local Credentials
 
 For local development, Antimatter can read Mattermost credentials from `.env.local`:

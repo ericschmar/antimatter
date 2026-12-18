@@ -4,9 +4,9 @@ mod pages;
 mod view;
 
 pub(crate) use model::{ACCENTS, accent_rgb, font_family};
-pub(crate) use view::{AccountRow, SettingsState, settings_view, theme_for};
+pub(crate) use view::{AccountRow, SettingsState, settings_view, theme_for, zoom_poll};
 
-use antimatter_services::settings::Settings;
+use antimatter_services::settings::{self, Settings};
 use rune::{App, AppSpec, WindowHandle, WindowSpec};
 use std::path::PathBuf;
 
@@ -22,8 +22,10 @@ pub(crate) fn window<S: 'static>(
     load_error: Option<String>,
     workspace: rune::AppHandle<crate::state::State>,
 ) -> (WindowHandle, rune::AppHandle<SettingsState>) {
+    let zoom = settings::ui_zoom_factor(prefs.ui_zoom);
     let spec = AppSpec {
         on_key: Some(close_on_command_w),
+        poll: Some(zoom_poll),
         ..AppSpec::new("Settings", SIZE, SettingsState::default, settings_view)
     };
     let mut state = SettingsState::new(prefs, path, load_error);
@@ -32,7 +34,8 @@ pub(crate) fn window<S: 'static>(
         KEY,
         App::new(spec)
             .windowless()
-            .titlebar(rune::Titlebar::new(crate::workspace::TITLEBAR)),
+            .titlebar(rune::Titlebar::new(crate::workspace::TITLEBAR))
+            .ui_zoom(zoom),
     )
     .state(state);
     let (settings, handle) = app.window(spec);

@@ -3,7 +3,7 @@ use antimatter_services::{
     accounts::{Account, AccountKey, Draft, LoginMethod, Navigation, Persistence},
     conversation::{Intent, Pending, ThreadPreview, Unread},
     mattermost::{self, Channel, Post, Secret, ServerOrigin, Team},
-    settings::MessageSpacing,
+    settings::{self, MessageSpacing},
     websocket,
 };
 use rune::PointerPress;
@@ -127,6 +127,13 @@ pub(crate) struct State {
     pub(crate) archived_collapsed: bool,
     pub(crate) dms_collapsed: bool,
     pub(crate) server_open: bool,
+    /// UI zoom over the display's scale factor (`settings.json`'s `uiZoom`): what the view
+    /// shows and the zoom dropdown sets.
+    pub(crate) ui_zoom: f32,
+    /// The zoom the window's runtime has been told (`Tx::set_ui_zoom`); differs from `ui_zoom`
+    /// until the next poll applies it.
+    pub(crate) zoom_applied: f32,
+    pub(crate) zoom_open: bool,
     pub(crate) notifications_enabled: bool,
     pub(crate) notification_sounds_enabled: bool,
     pub(crate) name_colors: std::collections::BTreeMap<String, String>,
@@ -241,6 +248,9 @@ pub(crate) struct State {
     pub(crate) update: crate::updater::UpdateState,
     pub(crate) settings: Option<rune::WindowHandle>,
     pub(crate) settings_app: Option<rune::AppHandle<crate::settings::SettingsState>>,
+    /// Where `settings.json` lives, so the workspace can save a preference (the UI zoom) even
+    /// when the settings window isn't showing.
+    pub(crate) settings_path: Option<std::path::PathBuf>,
     pub(crate) settings_rows: Vec<crate::settings::AccountRow>,
 }
 
@@ -1180,6 +1190,32 @@ impl State {
             .map(|a| a.username.as_str())
     }
 
+    /// Saves the UI zoom to `settings.json`. Through the settings window's state when it is
+    /// running, so it keeps its own copy in step; otherwise the file is read, amended and
+    /// rewritten here.
+    pub(crate) fn save_ui_zoom(&self, percent: u16) {
+        if let Some(settings) = &self.settings_app {
+            settings.update(move |settings, _| {
+                settings.change(move |prefs| prefs.ui_zoom = percent);
+            });
+            return;
+        }
+        let Some(path) = &self.settings_path else {
+            return;
+        };
+        match settings::load(path) {
+            Ok(mut prefs) => {
+                prefs.ui_zoom = percent;
+                if let Err(error) = settings::save(path, &prefs) {
+                    eprintln!("Could not save the UI zoom: {error}");
+                }
+            }
+            Err(error) => {
+                eprintln!("Could not save the UI zoom: settings.json is not readable ({error})")
+            }
+        }
+    }
+
     pub(crate) fn publish_settings_accounts(&mut self) {
         let Some(settings) = self.settings_app.clone() else {
             return;
@@ -1271,6 +1307,9 @@ impl Default for State {
             archived_collapsed: false,
             dms_collapsed: false,
             server_open: false,
+            ui_zoom: 1.0,
+            zoom_applied: 1.0,
+            zoom_open: false,
             notifications_enabled: true,
             notification_sounds_enabled: true,
             name_colors: Default::default(),
@@ -1385,6 +1424,7 @@ impl Default for State {
             update: crate::updater::UpdateState::Idle,
             settings: None,
             settings_app: None,
+            settings_path: None,
             settings_rows: Vec::new(),
         }
     }

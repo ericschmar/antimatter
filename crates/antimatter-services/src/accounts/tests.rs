@@ -520,6 +520,26 @@ fn credential_failure_never_publishes_metadata() {
     );
 }
 
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn file_credentials_narrow_loosened_permissions_on_read() {
+    let root = TempRoot::new();
+    let path = root.0.join("credentials.json");
+    let mut credentials = FileCredentials::at(&path);
+    let key = key("https://example.test", "a");
+    credentials.save(&key, &token("synthetic-secret")).unwrap();
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+    assert!(credentials.get(&key).unwrap().is_some());
+    assert_eq!(
+        fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+        0o600
+    );
+}
+
 #[test]
 fn users_ports_drafts_preferences_and_signout_are_isolated() {
     let root = TempRoot::new();

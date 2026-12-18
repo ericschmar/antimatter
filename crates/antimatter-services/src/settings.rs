@@ -4,6 +4,17 @@ use std::{collections::BTreeMap, fs, io, path::Path};
 const VERSION: u32 = 1;
 pub const FILE_NAME: &str = "settings.json";
 
+/// The UI zoom range `ui_zoom` applies: 50% to 400% of the display's own scale factor.
+pub const UI_ZOOM_MIN: f32 = 0.5;
+pub const UI_ZOOM_MAX: f32 = 4.0;
+
+/// The UI zoom factor a `ui_zoom` percentage stands for (1.0 is the display's own scale
+/// factor), clamped to [`UI_ZOOM_MIN`]`..=`[`UI_ZOOM_MAX`]. The single place the clamp
+/// lives, so the settings, the workspace and the startup value cannot drift apart.
+pub fn ui_zoom_factor(percent: u16) -> f32 {
+    (f32::from(percent) / 100.0).clamp(UI_ZOOM_MIN, UI_ZOOM_MAX)
+}
+
 #[derive(Debug)]
 pub enum Error {
     Io(io::Error),
@@ -88,6 +99,10 @@ pub struct Settings {
     /// Name colours the user picked, as `#rrggbb`, keyed by Mattermost user id. Users without
     /// an entry keep the colour assigned from the palette.
     pub name_colors: BTreeMap<String, String>,
+    /// UI zoom over the display's scale factor, in percent: 100 is the display's own scale,
+    /// 150 half again as large. Applied through [`ui_zoom_factor`], so 50-400; the titlebar
+    /// dropdown offers 75-350 in 25% steps.
+    pub ui_zoom: u16,
 }
 
 impl Default for Settings {
@@ -109,6 +124,7 @@ impl Default for Settings {
             workspace_open_previews: true,
             automatically_open_direct_messages_in_new_window: false,
             name_colors: BTreeMap::new(),
+            ui_zoom: 100,
         }
     }
 }
@@ -173,6 +189,14 @@ mod tests {
             "antimatter-settings-{name}-{}",
             uuid::Uuid::new_v4()
         ))
+    }
+
+    #[test]
+    fn ui_zoom_factor_clamps_and_scales() {
+        assert_eq!(ui_zoom_factor(150), 1.5);
+        assert_eq!(ui_zoom_factor(100), 1.0);
+        assert_eq!(ui_zoom_factor(0), UI_ZOOM_MIN);
+        assert_eq!(ui_zoom_factor(900), UI_ZOOM_MAX);
     }
 
     #[test]

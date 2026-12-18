@@ -107,6 +107,91 @@ pub trait CredentialStore {
     fn remove(&mut self, key: &AccountKey) -> Result<()>;
 }
 
+/// Credentials in a JSON file under the app's config directory (`credentials.json`).
+///
+/// The tokens are stored in plain text, not encrypted: the file is written 0600 inside a 0700
+/// directory, so other users cannot read it, but any process running as the same user (or a
+/// backup taken as that user) can. A Secret Service (D-Bus) backend would close that gap; the
+/// file's mode is checked on every read and narrowed to 0600 if it was loosened.
+#[cfg(not(target_os = "macos"))]
+#[derive(Default)]
+pub struct FileCredentials {
+    path: Option<PathBuf>,
+}
+
+#[cfg(not(target_os = "macos"))]
+impl FileCredentials {
+    pub fn at(path: impl Into<PathBuf>) -> Self {
+        Self {
+            path: Some(path.into()),
+        }
+    }
+
+    fn path(&self) -> Result<PathBuf> {
+        if let Some(path) = &self.path {
+            return Ok(path.clone());
+        }
+        let root = AccountStore::<Self>::default_root()?;
+        Ok(root.join("credentials.json"))
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+#[derive(Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CredentialFile {
+    version: u32,
+    #[serde(default)]
+    secrets: std::collections::BTreeMap<String, String>,
+}
+
+#[cfg(not(target_os = "macos"))]
+impl CredentialStore for FileCredentials {
+    fn get(&self, key: &AccountKey) -> Result<Option<Secret>> {
+        let path = self.path()?;
+        let Some(file) = read_json::<CredentialFile>(&path)? else {
+            return Ok(None);
+        };
+        check_version(file.version)?;
+        match file.secrets.get(&key.credential_account()?) {
+            Some(token) => Secret::new(token.clone())
+                .map(Some)
+                .map_err(|_| Error::Invalid("invalid stored credential")),
+            None => Ok(None),
+        }
+    }
+
+    fn save(&mut self, key: &AccountKey, token: &Secret) -> Result<()> {
+        let path = self.path()?;
+        if let Some(parent) = path.parent() {
+            ensure_dir(parent)?;
+        }
+        let mut file = read_json::<CredentialFile>(&path)?.unwrap_or(CredentialFile {
+            version: VERSION,
+            secrets: Default::default(),
+        });
+        check_version(file.version)?;
+        file.secrets
+            .insert(key.credential_account()?, token.expose().to_owned());
+        atomic_json(&path, &file)
+    }
+
+    fn remove(&mut self, key: &AccountKey) -> Result<()> {
+        let path = self.path()?;
+        let Some(mut file) = read_json::<CredentialFile>(&path)? else {
+            return Ok(());
+        };
+        check_version(file.version)?;
+        file.secrets.remove(&key.credential_account()?);
+        atomic_json(&path, &file)
+    }
+}
+
+#[cfg(target_os = "macos")]
+pub type AppCredentials = KeychainCredentials;
+#[cfg(not(target_os = "macos"))]
+pub type AppCredentials = FileCredentials;
+
 #[cfg(target_os = "macos")]
 pub struct KeychainCredentials {
     service: String,
@@ -359,9 +444,24 @@ pub struct AccountStore<C: CredentialStore> {
 }
 
 impl<C: CredentialStore> AccountStore<C> {
+    #[cfg(target_os = "macos")]
     pub fn default_root() -> Result<PathBuf> {
         let home = std::env::var_os("HOME").ok_or(Error::Invalid("missing home directory"))?;
         Ok(PathBuf::from(home).join("Library/Application Support/Antimatter/Rust/v1"))
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub fn default_root() -> Result<PathBuf> {
+        // XDG Base Directory: `$XDG_CONFIG_HOME/antimatter`, or `~/.config/antimatter` when
+        // unset. A relative XDG_CONFIG_HOME is ignored, as the spec says.
+        let base = match std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from) {
+            Some(dir) if dir.is_absolute() => dir,
+            _ => PathBuf::from(
+                std::env::var_os("HOME").ok_or(Error::Invalid("missing home directory"))?,
+            )
+            .join(".config"),
+        };
+        Ok(base.join("antimatter"))
     }
 
     pub fn open(root: impl AsRef<Path>, credentials: C) -> Result<Self> {
@@ -879,9 +979,24 @@ fn ensure_dir(path: &Path) -> Result<()> {
 
 fn read_json<T: DeserializeOwned>(path: &Path) -> Result<Option<T>> {
     check_path(path, false)?;
+    restrict_permissions(path)?;
     match fs::read(path) {
         Ok(bytes) => Ok(Some(serde_json::from_slice(&bytes)?)),
         Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// A storage file that was created or copied with looser permissions is narrowed to 0600
+/// before it is read.
+fn restrict_permissions(path: &Path) -> Result<()> {
+    match fs::symlink_metadata(path) {
+        Ok(meta) if meta.is_file() && meta.permissions().mode() & 0o077 != 0 => {
+            fs::set_permissions(path, fs::Permissions::from_mode(0o600))?;
+            Ok(())
+        }
+        Ok(_) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(e.into()),
     }
 }

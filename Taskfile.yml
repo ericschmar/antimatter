@@ -109,3 +109,8 @@ tasks:
     desc: Build + check the unsigned dev bundle (never launched or registered)
     cmds:
       - python3 scripts/rune-native.py {{.CLI_ARGS}}
+
+  linux:install-desktop:
+    desc: "Install the .desktop entry and hicolor icons: task linux:install-desktop [-- --exec PATH]"
+    cmds:
+      - python3 scripts/install-linux-desktop.py {{.CLI_ARGS}}

@@ -40,7 +40,7 @@ use rune::{AppSpec, TextEdit};
 use std::sync::Arc;
 
 fn settings_path() -> Option<std::path::PathBuf> {
-    accounts::AccountStore::<accounts::KeychainCredentials>::default_root()
+    accounts::AccountStore::<accounts::AppCredentials>::default_root()
         .ok()
         .map(|root| root.join(settings_store::FILE_NAME))
 }
@@ -61,6 +61,9 @@ fn settings_prefs() -> (settings_store::Settings, Option<String>) {
 }
 
 fn main() {
+    // The desktop's name for the window (Wayland app_id, X11 WM_CLASS), which matches
+    // `antimatter.desktop`: GNOME and friends look the window's icon up by it.
+    rune::set_app_id("antimatter");
     let args: Vec<_> = std::env::args().collect();
     if !rune::is_headless()
         && args
@@ -258,12 +261,19 @@ fn main() {
             s.touch_typing();
             s.autosave();
             s.fetch_post_gifs();
+            let zoom_changed = if (s.ui_zoom - s.zoom_applied).abs() > f32::EPSILON {
+                tx.set_ui_zoom(s.ui_zoom);
+                s.zoom_applied = s.ui_zoom;
+                true
+            } else {
+                false
+            };
             if !s.window_focused {
-                return false;
+                return zoom_changed;
             }
             tx.wake_after(std::time::Duration::from_secs_f64(HALF - clock % HALF));
             let on = ((clock / HALF) as u64).is_multiple_of(2);
-            std::mem::replace(&mut s.caret_on, on) != on
+            std::mem::replace(&mut s.caret_on, on) != on || zoom_changed
         }),
         on_key: Some(crate::tabs::window_key),
         setup: Some(|s, waker| {
@@ -295,9 +305,16 @@ fn main() {
     let prefs_accent = prefs.accent_color;
     let prefs_name_colors = prefs.name_colors.clone();
     let prefs_theme = crate::settings::theme_for(prefs.theme);
+    let prefs_ui_zoom = settings_store::ui_zoom_factor(prefs.ui_zoom);
     let handle = app.handle();
-    let (settings, settings_app) =
-        crate::settings::window(&mut app, prefs, settings_path(), load_error, handle.clone());
+    let prefs_path = settings_path();
+    let (settings, settings_app) = crate::settings::window(
+        &mut app,
+        prefs,
+        prefs_path.clone(),
+        load_error,
+        handle.clone(),
+    );
     let app = app.menu_item(
         rune::MenuItem::new("Settings…", |s: &mut State, _: &mut rune::Tx| {
             if let Some(settings) = &s.settings {
@@ -311,6 +328,7 @@ fn main() {
         let mut state = State {
             settings: Some(settings),
             settings_app: Some(settings_app),
+            settings_path: prefs_path,
             message_font_size: prefs_font_size,
             composer_font_size: prefs_composer_font.0,
             composer_font_family: prefs_composer_font.1,
@@ -322,6 +340,8 @@ fn main() {
             notifications_enabled: prefs_notify.0,
             notification_sounds_enabled: prefs_notify.1,
             name_colors: prefs_name_colors,
+            ui_zoom: prefs_ui_zoom,
+            zoom_applied: prefs_ui_zoom,
             ..State::default()
         };
         if !rune::is_headless() {
@@ -338,8 +358,8 @@ fn main() {
             state.check_for_update();
             state.runtime.as_ref().unwrap().spawn(async move {
                 let result = async {
-                    let root = accounts::AccountStore::<accounts::KeychainCredentials>::default_root()?;
-                    let store = Persistence::open(root, accounts::KeychainCredentials::default()).await?;
+                    let root = accounts::AccountStore::<accounts::AppCredentials>::default_root()?;
+                    let store = Persistence::open(root, accounts::AppCredentials::default()).await?;
                     let accounts = store.accounts().await?;
                     let selected = store.selected().await?;
                     Ok::<_, accounts::Error>((store, accounts, selected))
@@ -356,6 +376,7 @@ fn main() {
         state
     })
     .titlebar(rune::Titlebar::new(crate::workspace::TITLEBAR))
+    .ui_zoom(prefs_ui_zoom)
     .turn_scope(|_| {}, State::autosave)
     .on_close(|s, _| s.close())
     .on_focus(|s, focused, tx| {

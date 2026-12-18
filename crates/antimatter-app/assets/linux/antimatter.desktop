@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Antimatter
+GenericName=Mattermost Client
+Comment=Native Mattermost client
+Exec=antimatter %U
+Icon=antimatter
+Terminal=false
+Categories=Network;InstantMessaging;Chat;
+StartupNotify=true
+StartupWMClass=antimatter
