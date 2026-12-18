@@ -3,7 +3,7 @@ use crate::state::State;
 const REPO_OWNER: &str = "ericschmar";
 const REPO_NAME: &str = "antimatter";
 const BUNDLE: &str = "Antimatter.app";
-const CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(6 * 60 * 60);
+const CHECK_EVERY: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum UpdateState {
