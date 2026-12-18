@@ -52,6 +52,7 @@ impl State {
         self.avatars.clear();
         self.client = None;
         self.posts.clear();
+        self.outgoing = None;
         self.has_older = false;
         self.search_results = None;
         self.search_filters = Default::default();

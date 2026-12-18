@@ -249,10 +249,12 @@ impl State {
                         p.root_id.clone()
                     }
                 });
+                let root_id = root.clone().unwrap_or_default();
                 let rooted = root.is_none_or(|root| self.dispatch(Intent::Root(root)));
-                if attached && rooted && self.dispatch(Intent::Send(message)) {
+                if attached && rooted && self.dispatch(Intent::Send(message.clone())) {
                     self.submitted = true;
                     self.ready = false;
+                    self.show_outgoing(message, root_id);
                 } else if self.durable.is_some() {
                     self.checkpoint(AfterCheckpoint::Rollback);
                 }

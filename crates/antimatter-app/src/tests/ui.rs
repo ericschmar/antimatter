@@ -194,7 +194,7 @@ fn cancelling_an_edit_clears_the_composer() {
 }
 
 #[test]
-fn composer_stays_editable_during_refresh_but_send_is_blocked() {
+fn send_does_not_wait_for_a_loading_channel_and_shows_a_local_copy() {
     let (sender, mut intents) = mpsc::channel(8);
     let mut rt = ui(sender);
     rt.state.ready = false;
@@ -202,8 +202,60 @@ fn composer_stays_editable_during_refresh_but_send_is_blocked() {
     rt.invalidate();
     rt.frame(0.0);
     assert!(!inert(&rt, "draft"));
+    assert!(!inert(&rt, "send"));
     tap(&mut rt, "send");
-    assert!(intents.try_recv().is_err());
+    assert!(matches!(intents.try_recv(), Ok(Intent::Send(message)) if message == "typing"));
+    assert_eq!(rt.state.posts.len(), 1);
+    assert_eq!(rt.state.posts[0].id, OUTGOING);
+    assert_eq!(rt.state.posts[0].message, "typing");
+    assert!(
+        rt.elements()
+            .iter()
+            .any(|e| e.key.as_deref() == Some("post-local-outgoing"))
+    );
+}
+
+#[test]
+fn local_copy_survives_a_timeline_refresh_fails_and_is_replaced_by_the_server_post() {
+    let (sender, _intents) = mpsc::channel(8);
+    let mut rt = ui(sender);
+    rt.state.draft.text = "keep text".into();
+    rt.state.send();
+    rt.state.apply(Update::Pending(Some(pending())));
+    rt.state.apply(Update::Timeline {
+        channel_id: "c".into(),
+        posts: vec![],
+        names: HashMap::new(),
+        has_older: false,
+    });
+    assert_eq!(rt.state.posts.len(), 1);
+    assert_eq!(rt.state.posts[0].id, OUTGOING);
+    let mut failed = pending();
+    failed.failed = true;
+    rt.state.apply(Update::Pending(Some(failed)));
+    rt.state.apply(Update::Failed(
+        antimatter_services::conversation::Failure::Send,
+    ));
+    assert_eq!(rt.state.posts.len(), 1);
+    assert_eq!(rt.state.posts[0].id, OUTGOING);
+    rt.state.apply(Update::Pending(None));
+    rt.state.apply(Update::Upsert(post("synthetic-pending")));
+    assert_eq!(rt.state.posts, vec![post("synthetic-pending")]);
+    assert!(rt.state.outgoing.is_none());
+}
+
+#[test]
+fn local_copy_is_dropped_when_the_send_never_became_pending() {
+    let (sender, _intents) = mpsc::channel(8);
+    let mut rt = ui(sender);
+    rt.state.draft.text = "keep text".into();
+    rt.state.send();
+    assert_eq!(rt.state.posts.len(), 1);
+    rt.state.apply(Update::Failed(
+        antimatter_services::conversation::Failure::Send,
+    ));
+    assert!(rt.state.posts.is_empty());
+    assert!(rt.state.outgoing.is_none());
 }
 
 #[test]

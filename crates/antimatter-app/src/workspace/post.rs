@@ -168,6 +168,8 @@ pub(super) fn post_row_in(s: &State, posts: &[Post], i: usize, in_thread: bool) 
     });
     let target = post.channel_id.clone();
     let post_id = post.id.clone();
+    let outgoing = post.id == OUTGOING;
+    let failed = outgoing && s.pending.as_ref().is_some_and(|p| p.failed);
     let mut row = rune::row();
     if searching {
         row = row
@@ -232,14 +234,20 @@ pub(super) fn post_row_in(s: &State, posts: &[Post], i: usize, in_thread: bool) 
                 )
                 .child(
                     rune::row().h(line).center_y().shrink().child(
-                        text(post_time(post.create_at))
-                            .font(k.ty.small)
-                            .color(if continued {
-                                rune::Color::TRANSPARENT
-                            } else {
-                                c.text_muted
-                            })
-                            .shrink(),
+                        text(match (outgoing, failed) {
+                            (_, true) => "Failed".to_owned(),
+                            (true, false) => "Sending…".to_owned(),
+                            _ => post_time(post.create_at),
+                        })
+                        .font(k.ty.small)
+                        .color(if failed {
+                            c.danger.fg
+                        } else if continued && !outgoing {
+                            rune::Color::TRANSPARENT
+                        } else {
+                            c.text_muted
+                        })
+                        .shrink(),
                     ),
                 )
                 .child(
@@ -306,7 +314,7 @@ pub(super) fn post_row_in(s: &State, posts: &[Post], i: usize, in_thread: bool) 
                         .children(reaction_pills(s, post, &k))
                         .children(poll_card(s, post, &k)),
                 )
-                .child(
+                .children((!outgoing).then(|| {
                     rune::row()
                         .key("post-actions")
                         .gap(2.0)
@@ -386,9 +394,16 @@ pub(super) fn post_row_in(s: &State, posts: &[Post], i: usize, in_thread: bool) 
                                     .key("post-delete")
                             }),
                         )
-                        .children((!in_thread).then(|| emoji_picker_trigger(s, post, &k))),
-                ),
+                        .children((!in_thread).then(|| emoji_picker_trigger(s, post, &k)))
+                })),
         )
+        .layer_opacity(if failed {
+            0.7
+        } else if outgoing {
+            0.5
+        } else {
+            1.0
+        })
 }
 
 pub(super) fn reply_quote(s: &State, post: &Post, k: &rune_kit::Kit) -> Option<El> {

@@ -104,6 +104,7 @@ impl State {
     pub(crate) fn load_now(&mut self, channel: String) {
         self.search_results = None;
         if self.dispatch(Intent::Load(channel.clone())) {
+            self.drop_outgoing();
             self.note_open(&channel);
             if let Some(previous) = self.channel.take() {
                 let posts = std::mem::take(&mut self.posts);
@@ -163,8 +164,7 @@ impl State {
     }
 
     pub(crate) fn send(&mut self) {
-        if !self.ready
-            || self.busy
+        if self.busy
             || self.submitted
             || self.recovered_pending
             || self.pending.is_some()
@@ -183,6 +183,60 @@ impl State {
             return;
         }
         self.checkpoint(AfterCheckpoint::Send(self.markdown()));
+    }
+
+    pub(crate) fn show_outgoing(&mut self, message: String, root_id: String) {
+        let Some(channel_id) = self.channel.clone() else {
+            return;
+        };
+        let create_at = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as i64);
+        let post = antimatter_services::mattermost::Post {
+            id: OUTGOING.into(),
+            channel_id,
+            user_id: self
+                .authenticated
+                .as_ref()
+                .map(|key| key.user_id().to_owned())
+                .unwrap_or_default(),
+            message,
+            create_at,
+            update_at: create_at,
+            delete_at: 0,
+            pending_post_id: String::new(),
+            root_id,
+            metadata: Default::default(),
+            type_: String::new(),
+            props: None,
+        };
+        self.posts.push(post.clone());
+        self.outgoing = Some(post);
+    }
+
+    pub(crate) fn drop_outgoing(&mut self) {
+        self.outgoing = None;
+        self.posts.retain(|p| p.id != OUTGOING);
+    }
+
+    /// Keeps the local copy of an in-flight message in the ledger until the server's post
+    /// (matched by pending id) replaces it.
+    fn sync_outgoing(&mut self) {
+        let Some(outgoing) = &self.outgoing else {
+            return;
+        };
+        let acknowledged = !outgoing.pending_post_id.is_empty()
+            && self
+                .posts
+                .iter()
+                .any(|p| p.id != OUTGOING && p.pending_post_id == outgoing.pending_post_id);
+        if acknowledged {
+            self.drop_outgoing();
+        } else if self.channel.as_deref() == Some(outgoing.channel_id.as_str())
+            && !self.posts.iter().any(|p| p.id == OUTGOING)
+        {
+            self.posts.push(outgoing.clone());
+        }
     }
 
     pub(crate) fn apply(&mut self, update: Update) {
@@ -279,6 +333,7 @@ impl State {
                     authors.sort();
                     authors.dedup();
                     self.posts = posts;
+                    self.sync_outgoing();
                     self.has_older = has_older;
                     self.names.extend(names);
                     if let Some(sender) = &self.intents {
@@ -303,6 +358,7 @@ impl State {
                     }
                     self.posts
                         .sort_by(|a, b| (a.create_at, &a.id).cmp(&(b.create_at, &b.id)));
+                    self.sync_outgoing();
                 }
             }
             Update::ThreadPosts {
@@ -321,6 +377,7 @@ impl State {
                     self.posts.push(post);
                     self.posts
                         .sort_by(|a, b| (a.create_at, &a.id).cmp(&(b.create_at, &b.id)));
+                    self.sync_outgoing();
                 }
             }
             Update::Deleted {
@@ -344,7 +401,13 @@ impl State {
                         self.draft.focused = true;
                     }
                 }
+                if let (Some(pending), Some(outgoing)) = (&pending, &mut self.outgoing)
+                    && outgoing.pending_post_id.is_empty()
+                {
+                    outgoing.pending_post_id = pending.post.pending_post_id.clone();
+                }
                 self.pending = pending;
+                self.sync_outgoing();
             }
             Update::Ready(ready) => {
                 self.ready = ready;
@@ -366,6 +429,9 @@ impl State {
             Update::Connection(connection) => self.connection = connection,
             Update::Failed(failure) => {
                 self.loading_older = false;
+                if failure == conversation::Failure::Send && self.pending.is_none() {
+                    self.drop_outgoing();
+                }
                 self.error = Some(match failure {
                     conversation::Failure::Send => {
                         "Send failed. Draft retained; check delivery before retrying."

@@ -39,6 +39,7 @@ pub(crate) fn mention_at(text: &str, caret: usize) -> Option<(usize, &str)> {
 // ponytail: a reserved pane retains unresolved submissions, not resendable drafts.
 // Upgrade to a versioned pending record with identity/recovery when the worker supports it.
 pub(crate) const SUBMITTED: &str = "conversation-pending";
+pub(crate) const OUTGOING: &str = "local-outgoing";
 
 pub(crate) struct ThreadPane {
     pub(crate) root_id: String,
@@ -232,6 +233,7 @@ pub(crate) struct State {
     pub(crate) ledger_hand_scrolled: Arc<AtomicBool>,
     pub(crate) loading_older: bool,
     pub(crate) pending: Option<Pending>,
+    pub(crate) outgoing: Option<antimatter_services::mattermost::Post>,
     pub(crate) ready: bool,
     pub(crate) busy: bool,
     pub(crate) connection: websocket::State,
@@ -1375,6 +1377,7 @@ impl Default for State {
             ledger_hand_scrolled: Arc::new(AtomicBool::new(false)),
             loading_older: false,
             pending: None,
+            outgoing: None,
             ready: false,
             busy: false,
             connection: websocket::State::Idle,
