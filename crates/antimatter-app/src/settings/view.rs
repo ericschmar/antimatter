@@ -28,8 +28,6 @@ pub(crate) struct SettingsState {
     pub(crate) name_picker_open: bool,
     /// Outcome of the last manual "Check for updates" press, shown under the General section.
     pub(crate) update_check: Option<String>,
-    /// The UI zoom this window's runtime has been told (`Tx::set_ui_zoom`).
-    pub(crate) applied_zoom: f32,
 }
 
 /// One saved account as Settings shows it. The workspace owns the account data.
@@ -60,7 +58,6 @@ impl SettingsState {
     }
 
     pub(crate) fn new(prefs: Settings, path: Option<PathBuf>, load_error: Option<String>) -> Self {
-        let applied_zoom = settings::ui_zoom_factor(prefs.ui_zoom);
         Self {
             prefs,
             path,
@@ -76,7 +73,6 @@ impl SettingsState {
             me: None,
             name_picker_open: false,
             update_check: None,
-            applied_zoom,
         }
     }
 
@@ -131,19 +127,6 @@ impl SettingsState {
     }
 }
 
-/// Applies the zoom this window's settings hold to its own runtime, as a change (`Zoom` in
-/// Appearance, or the workspace's dropdown) lands on the shared settings.
-pub(crate) fn zoom_poll(s: &mut SettingsState, _: f64, tx: &mut rune::Tx) -> bool {
-    let zoom = settings::ui_zoom_factor(s.prefs.ui_zoom);
-    if (zoom - s.applied_zoom).abs() > f32::EPSILON {
-        s.applied_zoom = zoom;
-        tx.set_ui_zoom(zoom);
-        true
-    } else {
-        false
-    }
-}
-
 pub(crate) fn theme_for(pref: settings::ThemePreference) -> antimatter_theme::Theme {
     use antimatter_theme::Theme;
     match pref {
@@ -160,7 +143,8 @@ pub(crate) fn theme_for(pref: settings::ThemePreference) -> antimatter_theme::Th
     }
 }
 
-pub(crate) fn settings_view(s: &SettingsState, _: &mut rune::Cx<SettingsState>) -> El {
+pub(crate) fn settings_view(s: &SettingsState, cx: &mut rune::Cx<SettingsState>) -> El {
+    cx.zoom(settings::ui_zoom_factor(s.prefs.ui_zoom));
     let mut layer = Vec::new();
     let k = crate::theme::with_accent(s.prefs.accent_color, s.prefs.app_font_family);
     let c = &k.c;
