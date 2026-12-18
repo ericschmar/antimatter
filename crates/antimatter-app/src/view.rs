@@ -3,7 +3,8 @@ use crate::state::*;
 use crate::theme::{select, workspace_theme};
 use rune::{Cx, El, col, el, text, text_input};
 
-pub(crate) fn view(s: &State, _: &mut Cx<State>) -> El {
+pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
+    cx.zoom(s.ui_zoom);
     select(s.theme, s.accent, s.app_font_family);
     let k = workspace_theme();
     let t = &k.c;

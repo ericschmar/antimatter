@@ -30,7 +30,7 @@ tokio = { version = "1.54.1", features = ["test-util"] }
 wiremock.workspace = true
 
 [package.metadata.rune-hello]
-source = "https://github.com/anomalyco/rune/tree/257f5599c8e499bb7dfd7ee03f57a9932724244a/examples/hello"
+source = "https://github.com/anomalyco/rune/tree/1ffa8ce5665854b5bf02b7dae415c5facde3af44/examples/hello"
 license-notice = '''
 MIT License
 

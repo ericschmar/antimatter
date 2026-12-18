@@ -261,19 +261,12 @@ fn main() {
             s.touch_typing();
             s.autosave();
             s.fetch_post_gifs();
-            let zoom_changed = if (s.ui_zoom - s.zoom_applied).abs() > f32::EPSILON {
-                tx.set_ui_zoom(s.ui_zoom);
-                s.zoom_applied = s.ui_zoom;
-                true
-            } else {
-                false
-            };
             if !s.window_focused {
-                return zoom_changed;
+                return false;
             }
             tx.wake_after(std::time::Duration::from_secs_f64(HALF - clock % HALF));
             let on = ((clock / HALF) as u64).is_multiple_of(2);
-            std::mem::replace(&mut s.caret_on, on) != on || zoom_changed
+            std::mem::replace(&mut s.caret_on, on) != on
         }),
         on_key: Some(crate::tabs::window_key),
         setup: Some(|s, waker| {
@@ -341,7 +334,6 @@ fn main() {
             notification_sounds_enabled: prefs_notify.1,
             name_colors: prefs_name_colors,
             ui_zoom: prefs_ui_zoom,
-            zoom_applied: prefs_ui_zoom,
             ..State::default()
         };
         if !rune::is_headless() {
@@ -376,7 +368,6 @@ fn main() {
         state
     })
     .titlebar(rune::Titlebar::new(crate::workspace::TITLEBAR))
-    .ui_zoom(prefs_ui_zoom)
     .turn_scope(|_| {}, State::autosave)
     .on_close(|s, _| s.close())
     .on_focus(|s, focused, tx| {

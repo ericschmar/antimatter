@@ -9,7 +9,7 @@ fn zoom_label(percent: u16) -> String {
 }
 
 /// The titlebar's UI zoom dropdown (CSD): 75% to 350%. Choosing a step applies it at once
-/// (`Tx::set_ui_zoom`) and saves it to `settings.json` as `uiZoom`. A value that isn't one of
+/// (the view's `Cx::zoom`) and saves it to `settings.json` as `uiZoom`. A value that isn't one of
 /// the steps leaves the zoom alone.
 fn zoom_menu(s: &State, layer: &mut Vec<El>, k: &rune_kit::Kit) -> El {
     let labels: Vec<String> = ZOOM_STEPS
@@ -24,7 +24,7 @@ fn zoom_menu(s: &State, layer: &mut Vec<El>, k: &rune_kit::Kit) -> El {
         .open(s.zoom_open)
         .on_toggle(|s: &mut State| s.zoom_open = !s.zoom_open)
         .on_close(|s: &mut State| s.zoom_open = false)
-        .on_choose(|s: &mut State, value: &str, tx: &mut rune::Tx| {
+        .on_choose(|s: &mut State, value: &str, _: &mut rune::Tx| {
             s.zoom_open = false;
             let Some(percent) = value
                 .strip_suffix('%')
@@ -38,8 +38,6 @@ fn zoom_menu(s: &State, layer: &mut Vec<El>, k: &rune_kit::Kit) -> El {
                 return;
             }
             s.ui_zoom = zoom;
-            s.zoom_applied = zoom;
-            tx.set_ui_zoom(zoom);
             s.save_ui_zoom(percent);
         })
         .build(k, layer)
