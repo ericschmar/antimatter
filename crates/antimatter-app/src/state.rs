@@ -1059,11 +1059,8 @@ impl State {
                 tx.scroll_into_view(format!("post-{}", thread.reply_id));
             }
         } else {
-            let locked = !self.ready
-                || self.busy
-                || self.submitted
-                || self.pending.is_some()
-                || self.recovered_pending;
+            let locked =
+                self.busy || self.submitted || self.pending.is_some() || self.recovered_pending;
             if locked {
                 return;
             }

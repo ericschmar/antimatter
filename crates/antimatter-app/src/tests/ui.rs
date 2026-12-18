@@ -207,6 +207,19 @@ fn composer_stays_editable_during_refresh_but_send_is_blocked() {
 }
 
 #[test]
+fn channel_rows_stay_selectable_while_a_channel_is_loading() {
+    let (sender, mut intents) = mpsc::channel(8);
+    let mut rt = ui(sender);
+    rt.state.ready = false;
+    rt.invalidate();
+    rt.frame(0.0);
+    assert!(!inert(&rt, "channel-other"));
+    tap(&mut rt, "channel-other");
+    assert_eq!(rt.state.channel.as_deref(), Some("other"));
+    assert!(matches!(intents.try_recv(), Ok(Intent::Load(c)) if c == "other"));
+}
+
+#[test]
 fn pending_acknowledgement_does_not_unlock_refresh() {
     let (sender, _intents) = mpsc::channel(8);
     let mut rt = ui(sender);

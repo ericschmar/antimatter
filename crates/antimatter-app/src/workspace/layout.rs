@@ -5,8 +5,8 @@ pub(crate) fn workspace(s: &State) -> El {
     let mut layer = Vec::new();
     let k = workspace_theme();
     let c = &k.c;
-    let locked = !s.ready || s.busy || s.submitted || s.recovered_pending || s.pending.is_some();
     let composer_locked = s.busy || s.submitted || s.recovered_pending || s.pending.is_some();
+    let locked = composer_locked;
     let current_team = s.current_team_id();
     let (archived, rest): (Vec<_>, Vec<_>) = s
         .channels
