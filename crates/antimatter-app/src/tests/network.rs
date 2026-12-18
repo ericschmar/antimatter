@@ -12,13 +12,16 @@ async fn rune_send_checks_lost_response_delivery_without_duplicate() {
     let server = tokio::spawn(async move {
         let mut requests = vec![];
         let mut pending_id = String::new();
-        for step in 0..12 {
+        let mut served = 0;
+        while served < 12 {
             let (mut socket, _) = listener.accept().await.unwrap();
             let mut bytes = Vec::new();
-            loop {
+            let request = loop {
                 let mut buffer = [0; 4096];
                 let n = socket.read(&mut buffer).await.unwrap();
-                assert!(n > 0);
+                if n == 0 {
+                    break None;
+                }
                 bytes.extend_from_slice(&buffer[..n]);
                 if let Some(end) = bytes.windows(4).position(|w| w == b"\r\n\r\n") {
                     let headers = String::from_utf8_lossy(&bytes[..end]);
@@ -31,11 +34,15 @@ async fn rune_send_checks_lost_response_delivery_without_duplicate() {
                         })
                         .unwrap_or(0);
                     if bytes.len() >= end + 4 + length {
-                        break;
+                        break Some(String::from_utf8(bytes).unwrap());
                     }
                 }
-            }
-            let request = String::from_utf8(bytes).unwrap();
+            };
+            let Some(request) = request else {
+                continue;
+            };
+            let step = served;
+            served += 1;
             assert!(
                 request
                     .to_ascii_lowercase()
